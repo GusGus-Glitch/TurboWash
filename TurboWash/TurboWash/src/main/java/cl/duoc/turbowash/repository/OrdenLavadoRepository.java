@@ -1,0 +1,113 @@
+package cl.duoc.turbowash.repository;
+
+import cl.duoc.turbowash.model.Cliente;
+import cl.duoc.turbowash.model.LavadoExpress;
+import cl.duoc.turbowash.model.LavadoFull;
+import cl.duoc.turbowash.model.OrdenLavado;
+
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
+import java.util.ArrayList;
+import java.util.List;
+
+public class OrdenLavadoRepository {
+
+    private final Conexion conexion = new Conexion();
+
+    public OrdenLavadoRepository() {
+    }
+
+    // Listar
+    public List<OrdenLavado> findAll() throws SQLException {
+        List<OrdenLavado> lista = new ArrayList<>();
+
+        String query = "select o.codigo, o.patente, o.tipo_vehiculo, o.estado, o.tipo_servicio, "
+                + "o.tipo_cera, o.nivel_suciedad, o.cantidad_asientos, o.sanitizado, "
+                + "c.rut, c.nombre, c.telefono "
+                + "from orden_lavado o "
+                + "inner join cliente c on o.rut_cliente = c.rut "
+                + "order by o.codigo";
+
+        PreparedStatement st = conexion.getConnection().prepareStatement(query);
+        ResultSet rs = st.executeQuery();
+
+        while (rs.next()) {
+            Cliente cliente = new Cliente(rs.getString("rut"), rs.getString("nombre"), rs.getString("telefono"));
+
+            OrdenLavado orden;
+            if (rs.getString("tipo_servicio").equals("Express")) {
+                orden = new LavadoExpress(rs.getString("codigo"), rs.getString("patente"),
+                        rs.getString("tipo_vehiculo"), cliente,
+                        rs.getString("tipo_cera"), rs.getInt("nivel_suciedad"));
+            } else {
+                orden = new LavadoFull(rs.getString("codigo"), rs.getString("patente"),
+                        rs.getString("tipo_vehiculo"), cliente,
+                        rs.getInt("cantidad_asientos"), rs.getString("sanitizado"));
+            }
+            orden.setEstado(rs.getString("estado"));
+
+            lista.add(orden);
+        }
+        return lista;
+    }
+
+    // Agregar
+    public boolean add(OrdenLavado nueva) throws SQLException {
+        String query = "insert into orden_lavado (codigo, patente, tipo_vehiculo, estado, tipo_servicio, "
+                + "tipo_cera, nivel_suciedad, cantidad_asientos, sanitizado, rut_cliente) "
+                + "values (?,?,?,?,?,?,?,?,?,?)";
+
+        PreparedStatement st = conexion.getConnection().prepareStatement(query);
+        st.setString(1, nueva.getCodigo());
+        st.setString(2, nueva.getPatente());
+        st.setString(3, nueva.getTipoVehiculo());
+        st.setString(4, nueva.getEstado());
+
+        // Por defecto los datos propios de cada tipo quedan en NULL; luego se llenan los que corresponden
+        st.setNull(6, Types.VARCHAR);
+        st.setNull(7, Types.INTEGER);
+        st.setNull(8, Types.INTEGER);
+        st.setNull(9, Types.VARCHAR);
+        if (nueva instanceof LavadoExpress) {
+            LavadoExpress express = (LavadoExpress) nueva;
+            st.setString(5, "Express");
+            st.setString(6, express.getTipoCera());
+            st.setInt(7, express.getNivelSuciedad());
+        } else if (nueva instanceof LavadoFull) {
+            LavadoFull full = (LavadoFull) nueva;
+            st.setString(5, "Full");
+            st.setInt(8, full.getCantidadAsientos());
+            st.setString(9, full.getSanitizado());
+        }
+
+        st.setString(10, nueva.getCliente().getRut());
+        int row = st.executeUpdate();
+
+        return row > 0;
+    }
+
+    // Actualizar el estado de una orden
+    public boolean updateEstado(String codigo, String estado) throws SQLException {
+        String query = "update orden_lavado set estado = ? where codigo = ?";
+
+        PreparedStatement st = conexion.getConnection().prepareStatement(query);
+        st.setString(1, estado);
+        st.setString(2, codigo);
+        int row = st.executeUpdate();
+
+        return row > 0;
+    }
+
+    // Eliminar
+    public boolean deleteByID(String codigo) throws SQLException {
+        String query = "delete from orden_lavado where codigo = ?";
+
+        PreparedStatement st = conexion.getConnection().prepareStatement(query);
+        st.setString(1, codigo);
+        int row = st.executeUpdate();
+
+        return row > 0;
+    }
+}
