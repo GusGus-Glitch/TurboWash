@@ -1,8 +1,9 @@
-package cl.duoc.turbowash.repository;
+package cl.duoc.turbowash.dao;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+
 
 public class Conexion {
 
@@ -15,7 +16,6 @@ public class Conexion {
     public Conexion() {
     }
 
-    // Se conecta la primera vez que se necesita y reutiliza esa misma conexión.
     public Connection getConnection() throws SQLException {
         try {
             if (connection == null || !connection.isValid(2)) {

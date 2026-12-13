@@ -1,113 +1,91 @@
 package cl.duoc.turbowash.repository;
 
+import cl.duoc.turbowash.dao.IClienteDAO;
+import cl.duoc.turbowash.dao.IOrdenLavadoDAO;
 import cl.duoc.turbowash.model.Cliente;
 import cl.duoc.turbowash.model.LavadoExpress;
-import cl.duoc.turbowash.model.LavadoFull;
 import cl.duoc.turbowash.model.OrdenLavado;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Types;
-import java.util.ArrayList;
-import java.util.List;
 
 public class OrdenLavadoRepository {
 
-    private final Conexion conexion = new Conexion();
+    private final IOrdenLavadoDAO ordenDAO;
+    private final IClienteDAO clienteDAO;
+    private final ObservableList<OrdenLavado> ordenes = FXCollections.observableArrayList();
 
-    public OrdenLavadoRepository() {
+    public OrdenLavadoRepository(IOrdenLavadoDAO ordenDAO, IClienteDAO clienteDAO) {
+        this.ordenDAO = ordenDAO;
+        this.clienteDAO = clienteDAO;
     }
 
-    // Listar
-    public List<OrdenLavado> findAll() throws SQLException {
-        List<OrdenLavado> lista = new ArrayList<>();
+    public ObservableList<OrdenLavado> getOrdenes() {
+        return ordenes;
+    }
 
-        String query = "select o.codigo, o.patente, o.tipo_vehiculo, o.estado, o.tipo_servicio, "
-                + "o.tipo_cera, o.nivel_suciedad, o.cantidad_asientos, o.sanitizado, "
-                + "c.rut, c.nombre, c.telefono "
-                + "from orden_lavado o "
-                + "inner join cliente c on o.rut_cliente = c.rut "
-                + "order by o.codigo";
+    public void cargar() throws SQLException {
+        ordenes.setAll(ordenDAO.findAll());
+    }
 
-        PreparedStatement st = conexion.getConnection().prepareStatement(query);
-        ResultSet rs = st.executeQuery();
-
-        while (rs.next()) {
-            Cliente cliente = new Cliente(rs.getString("rut"), rs.getString("nombre"), rs.getString("telefono"));
-
-            OrdenLavado orden;
-            if (rs.getString("tipo_servicio").equals("Express")) {
-                orden = new LavadoExpress(rs.getString("codigo"), rs.getString("patente"),
-                        rs.getString("tipo_vehiculo"), cliente,
-                        rs.getString("tipo_cera"), rs.getInt("nivel_suciedad"));
-            } else {
-                orden = new LavadoFull(rs.getString("codigo"), rs.getString("patente"),
-                        rs.getString("tipo_vehiculo"), cliente,
-                        rs.getInt("cantidad_asientos"), rs.getString("sanitizado"));
+    public void registrar(OrdenLavado nueva) throws SQLException {
+        Cliente existente = clienteDAO.findByRut(nueva.getCliente().getRut());
+        if (existente == null) {
+            if (!clienteDAO.add(nueva.getCliente())) {
+                throw new SQLException("No se pudo registrar el cliente.");
             }
-            orden.setEstado(rs.getString("estado"));
-
-            lista.add(orden);
-        }
-        return lista;
-    }
-
-    // Agregar
-    public boolean add(OrdenLavado nueva) throws SQLException {
-        String query = "insert into orden_lavado (codigo, patente, tipo_vehiculo, estado, tipo_servicio, "
-                + "tipo_cera, nivel_suciedad, cantidad_asientos, sanitizado, rut_cliente) "
-                + "values (?,?,?,?,?,?,?,?,?,?)";
-
-        PreparedStatement st = conexion.getConnection().prepareStatement(query);
-        st.setString(1, nueva.getCodigo());
-        st.setString(2, nueva.getPatente());
-        st.setString(3, nueva.getTipoVehiculo());
-        st.setString(4, nueva.getEstado());
-
-        // Por defecto los datos propios de cada tipo quedan en NULL; luego se llenan los que corresponden
-        st.setNull(6, Types.VARCHAR);
-        st.setNull(7, Types.INTEGER);
-        st.setNull(8, Types.INTEGER);
-        st.setNull(9, Types.VARCHAR);
-        if (nueva instanceof LavadoExpress) {
-            LavadoExpress express = (LavadoExpress) nueva;
-            st.setString(5, "Express");
-            st.setString(6, express.getTipoCera());
-            st.setInt(7, express.getNivelSuciedad());
-        } else if (nueva instanceof LavadoFull) {
-            LavadoFull full = (LavadoFull) nueva;
-            st.setString(5, "Full");
-            st.setInt(8, full.getCantidadAsientos());
-            st.setString(9, full.getSanitizado());
+        } else {
+            nueva.setCliente(existente);
         }
 
-        st.setString(10, nueva.getCliente().getRut());
-        int row = st.executeUpdate();
-
-        return row > 0;
+        if (!ordenDAO.add(nueva)) {
+            throw new SQLException("No se pudo registrar la orden " + nueva.getCodigo() + ".");
+        }
+        ordenes.add(nueva);
     }
 
-    // Actualizar el estado de una orden
-    public boolean updateEstado(String codigo, String estado) throws SQLException {
-        String query = "update orden_lavado set estado = ? where codigo = ?";
-
-        PreparedStatement st = conexion.getConnection().prepareStatement(query);
-        st.setString(1, estado);
-        st.setString(2, codigo);
-        int row = st.executeUpdate();
-
-        return row > 0;
+    public void actualizarEstado(OrdenLavado orden, String nuevoEstado) throws SQLException {
+        if (!ordenDAO.updateEstado(orden.getCodigo(), nuevoEstado)) {
+            throw new SQLException("No se actualizó ninguna fila: la orden " + orden.getCodigo() + " ya no existe.");
+        }
+        orden.setEstado(nuevoEstado);
     }
 
-    // Eliminar
-    public boolean deleteByID(String codigo) throws SQLException {
-        String query = "delete from orden_lavado where codigo = ?";
+    public void eliminar(OrdenLavado orden) throws SQLException {
+        if (!ordenDAO.deleteByID(orden.getCodigo())) {
+            throw new SQLException("No se eliminó ninguna fila: la orden " + orden.getCodigo() + " ya no existe.");
+        }
+        ordenes.remove(orden);
+    }
 
-        PreparedStatement st = conexion.getConnection().prepareStatement(query);
-        st.setString(1, codigo);
-        int row = st.executeUpdate();
+    public boolean existeCodigo(String codigo) {
+        for (OrdenLavado o : ordenes) {
+            if (o.getCodigo().equals(codigo)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
-        return row > 0;
+    public int contarOrdenesDeCliente(String rut) {
+        int total = 0;
+        for (OrdenLavado o : ordenes) {
+            if (o.getCliente().getRut().equals(rut)) {
+                total++;
+            }
+        }
+        return total;
+    }
+
+    public int contarOrdenesActivas(boolean esExpress) {
+        int total = 0;
+        for (OrdenLavado o : ordenes) {
+            boolean mismoTipo = (o instanceof LavadoExpress) == esExpress;
+            if (mismoTipo && !o.getEstado().equals(OrdenLavado.ESTADO_ENTREGADO)) {
+                total++;
+            }
+        }
+        return total;
     }
 }

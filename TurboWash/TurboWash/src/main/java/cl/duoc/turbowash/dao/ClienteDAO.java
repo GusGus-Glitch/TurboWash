@@ -1,4 +1,4 @@
-package cl.duoc.turbowash.repository;
+package cl.duoc.turbowash.dao;
 
 import cl.duoc.turbowash.model.Cliente;
 
@@ -6,14 +6,14 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-public class ClienteRepository {
+public class ClienteDAO implements IClienteDAO {
 
     private final Conexion conexion = new Conexion();
 
-    public ClienteRepository() {
+    public ClienteDAO() {
     }
 
-    // Buscar: devuelve null si el RUT no existe
+    @Override
     public Cliente findByRut(String rut) throws SQLException {
         String query = "select rut, nombre, telefono from cliente where rut = ?";
 
@@ -27,7 +27,7 @@ public class ClienteRepository {
         return null;
     }
 
-    // Agregar
+    @Override
     public boolean add(Cliente nuevo) throws SQLException {
         String query = "insert into cliente (rut, nombre, telefono) values (?,?,?)";
 

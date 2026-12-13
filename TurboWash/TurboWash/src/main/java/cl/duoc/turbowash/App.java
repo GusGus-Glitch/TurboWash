@@ -1,5 +1,9 @@
 package cl.duoc.turbowash;
 
+import cl.duoc.turbowash.controller.MainViewController;
+import cl.duoc.turbowash.dao.ClienteDAO;
+import cl.duoc.turbowash.dao.OrdenLavadoDAOImpl;
+import cl.duoc.turbowash.repository.OrdenLavadoRepository;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -18,7 +22,13 @@ public class App extends Application {
         if (vista == null) {
             throw new IllegalStateException("No se encontró la vista principal: " + VISTA_PRINCIPAL);
         }
-        Parent root = FXMLLoader.load(vista);
+
+        OrdenLavadoRepository repository = new OrdenLavadoRepository(new OrdenLavadoDAOImpl(), new ClienteDAO());
+
+        FXMLLoader loader = new FXMLLoader(vista);
+        loader.setControllerFactory(clase -> new MainViewController(repository));
+        Parent root = loader.load();
+
         stage.setTitle("TurboWash");
         stage.setScene(new Scene(root));
         stage.show();

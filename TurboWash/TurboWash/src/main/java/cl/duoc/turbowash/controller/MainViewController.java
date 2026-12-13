@@ -4,11 +4,8 @@ import cl.duoc.turbowash.model.Cliente;
 import cl.duoc.turbowash.model.LavadoExpress;
 import cl.duoc.turbowash.model.LavadoFull;
 import cl.duoc.turbowash.model.OrdenLavado;
-import cl.duoc.turbowash.repository.ClienteRepository;
 import cl.duoc.turbowash.repository.OrdenLavadoRepository;
 import javafx.beans.property.SimpleStringProperty;
-import javafx.collections.FXCollections;
-import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -26,13 +23,9 @@ public class MainViewController {
 
     private static final String SERVICIO_EXPRESS = "Lavado Express";
     private static final String SERVICIO_FULL = "Lavado Full";
-
     private static final int MAX_ORDENES_POR_CLIENTE = 4;
     private static final int ORDENES_PARA_DESCUENTO = 3;
-
-    private final OrdenLavadoRepository ordenRepository = new OrdenLavadoRepository();
-    private final ClienteRepository clienteRepository = new ClienteRepository();
-
+    private final OrdenLavadoRepository repository;
     private final NumberFormat formatoMoneda = NumberFormat.getCurrencyInstance(Locale.of("es", "CL"));
 
     @FXML
@@ -43,28 +36,24 @@ public class MainViewController {
     private TextField txtPatente;
     @FXML
     private ComboBox<String> cbVehiculo;
-
     @FXML
     private TextField txtRut;
     @FXML
     private TextField txtNombre;
     @FXML
     private TextField txtTelefono;
-
     @FXML
     private TitledPane paneExpress;
     @FXML
     private ComboBox<String> cbCera;
     @FXML
     private TextField txtSuciedad;
-
     @FXML
     private TitledPane paneFull;
     @FXML
     private TextField txtAsientos;
     @FXML
     private ComboBox<String> cbSanitizado;
-
     @FXML
     private TableView<OrdenLavado> tabla;
     @FXML
@@ -83,11 +72,12 @@ public class MainViewController {
     private TableColumn<OrdenLavado, String> colMinutos;
     @FXML
     private TableColumn<OrdenLavado, String> colPrecio;
-
     @FXML
     private Label lblMensaje;
 
-    private final ObservableList<OrdenLavado> ordenes = FXCollections.observableArrayList();
+    public MainViewController(OrdenLavadoRepository repository) {
+        this.repository = repository;
+    }
 
     @FXML
     public void initialize() {
@@ -100,7 +90,6 @@ public class MainViewController {
         colPatente.setCellValueFactory(new PropertyValueFactory<>("patente"));
         colVehiculo.setCellValueFactory(new PropertyValueFactory<>("tipoVehiculo"));
         colEstado.setCellValueFactory(new PropertyValueFactory<>("estado"));
-
         colServicio.setCellValueFactory(cell -> new SimpleStringProperty(nombreServicio(cell.getValue())));
         colCliente.setCellValueFactory(cell -> new SimpleStringProperty(
                 cell.getValue().getCliente().getNombre() + " (" + cell.getValue().getCliente().getRut() + ")"
@@ -111,14 +100,12 @@ public class MainViewController {
         colPrecio.setCellValueFactory(cell -> new SimpleStringProperty(
                 formatoMoneda.format(calcularPrecioFinal(cell.getValue()))
         ));
-
-        tabla.setItems(ordenes);
-
+        tabla.setItems(repository.getOrdenes());
         paneExpress.setDisable(true);
         paneFull.setDisable(true);
 
         try {
-            ordenes.setAll(ordenRepository.findAll());
+            repository.cargar();
         } catch (SQLException e) {
             mostrarError("Error al leer la base de datos: " + e.getMessage());
         } catch (IllegalArgumentException e) {
@@ -147,11 +134,9 @@ public class MainViewController {
             mostrarError("Código: debe tener el formato LAV-000 (por ejemplo LAV-001).");
             return;
         }
-        for (OrdenLavado o : ordenes) {
-            if (o.getCodigo().equals(codigo)) {
-                mostrarError("Código: ya existe una orden con el código " + codigo + ".");
-                return;
-            }
+        if (repository.existeCodigo(codigo)) {
+            mostrarError("Código: ya existe una orden con el código " + codigo + ".");
+            return;
         }
 
         String patente = txtPatente.getText().trim();
@@ -221,7 +206,7 @@ public class MainViewController {
             }
         }
 
-        if (contarOrdenesDeCliente(rut) >= MAX_ORDENES_POR_CLIENTE) {
+        if (repository.contarOrdenesDeCliente(rut) >= MAX_ORDENES_POR_CLIENTE) {
             mostrarError("Cliente: ya tiene " + MAX_ORDENES_POR_CLIENTE
                     + " órdenes registradas, que es el máximo permitido.");
             return;
@@ -231,7 +216,7 @@ public class MainViewController {
         if (esExpress) {
             capacidad = LavadoExpress.CAPACIDAD_MAXIMA;
         }
-        int activas = contarOrdenesActivas(esExpress);
+        int activas = repository.contarOrdenesActivas(esExpress);
         if (activas >= capacidad) {
             mostrarError("Capacidad: ya hay " + activas + " órdenes activas de " + servicio
                     + " (máximo " + capacidad + ", sin contar las Entregadas).");
@@ -246,14 +231,7 @@ public class MainViewController {
             } else {
                 nueva = new LavadoFull(codigo, patente, vehiculo, cliente, cantidadAsientos, sanitizado);
             }
-
-            Cliente existente = clienteRepository.findByRut(rut);
-            if (existente == null) {
-                clienteRepository.add(cliente);
-            } else {
-                nueva.setCliente(existente);
-            }
-            ordenRepository.add(nueva);
+            repository.registrar(nueva);
         } catch (IllegalArgumentException e) {
             mostrarError(e.getMessage());
             return;
@@ -262,13 +240,12 @@ public class MainViewController {
             return;
         }
 
-        ordenes.add(nueva);
         tabla.refresh();
 
         String mensaje = nueva.getCodigo() + " (" + servicio + ") registrada correctamente. Precio: "
                 + formatoMoneda.format(calcularPrecioFinal(nueva))
                 + " - Tiempo estimado: " + nueva.calcularMinutosEstimados() + " min.";
-        if (contarOrdenesDeCliente(rut) >= ORDENES_PARA_DESCUENTO) {
+        if (repository.contarOrdenesDeCliente(rut) >= ORDENES_PARA_DESCUENTO) {
             mensaje = mensaje + " Incluye 10% de descuento.";
         }
         mostrarExito(mensaje);
@@ -294,13 +271,12 @@ public class MainViewController {
         }
 
         try {
-            ordenRepository.updateEstado(seleccionada.getCodigo(), siguiente);
+            repository.actualizarEstado(seleccionada, siguiente);
         } catch (SQLException e) {
             mostrarError("Error al actualizar en la base de datos: " + e.getMessage());
             return;
         }
 
-        seleccionada.setEstado(siguiente);
         tabla.refresh();
         mostrarExito(seleccionada.getCodigo() + ": estado cambiado a " + siguiente + ".");
     }
@@ -314,44 +290,22 @@ public class MainViewController {
         }
 
         try {
-            ordenRepository.deleteByID(seleccionada.getCodigo());
+            repository.eliminar(seleccionada);
         } catch (SQLException e) {
             mostrarError("Error al eliminar en la base de datos: " + e.getMessage());
             return;
         }
 
-        ordenes.remove(seleccionada);
         tabla.refresh();
         mostrarExito(seleccionada.getCodigo() + " eliminada correctamente.");
     }
 
     private int calcularPrecioFinal(OrdenLavado orden) {
         int precio = orden.calcularPrecioTotal();
-        if (contarOrdenesDeCliente(orden.getCliente().getRut()) >= ORDENES_PARA_DESCUENTO) {
+        if (repository.contarOrdenesDeCliente(orden.getCliente().getRut()) >= ORDENES_PARA_DESCUENTO) {
             precio = (int) Math.round(precio * 0.9);
         }
         return precio;
-    }
-
-    private int contarOrdenesDeCliente(String rut) {
-        int total = 0;
-        for (OrdenLavado o : ordenes) {
-            if (o.getCliente().getRut().equals(rut)) {
-                total++;
-            }
-        }
-        return total;
-    }
-    
-    private int contarOrdenesActivas(boolean esExpress) {
-        int total = 0;
-        for (OrdenLavado o : ordenes) {
-            boolean mismoTipo = (o instanceof LavadoExpress) == esExpress;
-            if (mismoTipo && !o.getEstado().equals(OrdenLavado.ESTADO_ENTREGADO)) {
-                total++;
-            }
-        }
-        return total;
     }
 
     private String nombreServicio(OrdenLavado orden) {
