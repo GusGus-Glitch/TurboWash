@@ -2,7 +2,7 @@ package cl.duoc.turbowash;
 
 import cl.duoc.turbowash.controller.MainViewController;
 import cl.duoc.turbowash.dao.ClienteDAO;
-import cl.duoc.turbowash.dao.OrdenLavadoDAOImpl;
+import cl.duoc.turbowash.dao.OrdenLavadoDAO;
 import cl.duoc.turbowash.repository.OrdenLavadoRepository;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
@@ -23,7 +23,7 @@ public class App extends Application {
             throw new IllegalStateException("No se encontró la vista principal: " + VISTA_PRINCIPAL);
         }
 
-        OrdenLavadoRepository repository = new OrdenLavadoRepository(new OrdenLavadoDAOImpl(), new ClienteDAO());
+        OrdenLavadoRepository repository = new OrdenLavadoRepository(new OrdenLavadoDAO(), new ClienteDAO());
 
         FXMLLoader loader = new FXMLLoader(vista);
         loader.setControllerFactory(clase -> new MainViewController(repository));
