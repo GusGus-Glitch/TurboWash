@@ -11,6 +11,8 @@ public interface IOrdenLavadoDAO {
 
     boolean add(OrdenLavado nueva) throws SQLException;
 
+    boolean update(OrdenLavado orden) throws SQLException;
+
     boolean updateEstado(String codigo, String estado) throws SQLException;
 
     boolean deleteByID(String codigo) throws SQLException;

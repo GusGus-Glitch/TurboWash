@@ -9,6 +9,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.fxml.FXML;
+import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
@@ -88,8 +89,20 @@ public class MainViewController {
     @FXML
     private TextField txtBuscar;
 
+    @FXML
+    private Button btnRegistrar;
+    @FXML
+    private Button btnCancelar;
+    @FXML
+    private Button btnEditar;
+    @FXML
+    private Button btnAvanzar;
+    @FXML
+    private Button btnEliminar;
+
     private final ObservableList<OrdenLavado> ordenes;
     private final FilteredList<OrdenLavado> filtradas;
+    private OrdenLavado ordenEnEdicion;
 
     public MainViewController(OrdenLavadoRepository ordenRepository) {
         this.ordenRepository = ordenRepository;
@@ -124,6 +137,7 @@ public class MainViewController {
 
         paneExpress.setDisable(true);
         paneFull.setDisable(true);
+        btnCancelar.setDisable(true);
 
         try {
             ordenRepository.cargar();
@@ -152,6 +166,8 @@ public class MainViewController {
 
     @FXML
     public void registrar() {
+        boolean editando = ordenEnEdicion != null;
+
         String servicio = cbServicio.getValue();
         if (servicio == null) {
             mostrarError("Servicio: debe seleccionar Lavado Express o Lavado Full.");
@@ -164,10 +180,12 @@ public class MainViewController {
             mostrarError("Código: debe tener el formato LAV-000 (por ejemplo LAV-001).");
             return;
         }
-        for (OrdenLavado o : ordenes) {
-            if (o.getCodigo().equals(codigo)) {
-                mostrarError("Código: ya existe una orden con el código " + codigo + ".");
-                return;
+        if (!editando) {
+            for (OrdenLavado o : ordenes) {
+                if (o.getCodigo().equals(codigo)) {
+                    mostrarError("Código: ya existe una orden con el código " + codigo + ".");
+                    return;
+                }
             }
         }
 
@@ -238,21 +256,24 @@ public class MainViewController {
             }
         }
 
-        if (contarOrdenesDeCliente(rut) >= MAX_ORDENES_POR_CLIENTE) {
+        boolean cambiaDeCliente = !editando || !rut.equals(ordenEnEdicion.getCliente().getRut());
+        if (cambiaDeCliente && contarOrdenesDeCliente(rut) >= MAX_ORDENES_POR_CLIENTE) {
             mostrarError("Cliente: ya tiene " + MAX_ORDENES_POR_CLIENTE
                     + " órdenes registradas, que es el máximo permitido.");
             return;
         }
 
-        int capacidad = LavadoFull.CAPACIDAD_MAXIMA;
-        if (esExpress) {
-            capacidad = LavadoExpress.CAPACIDAD_MAXIMA;
-        }
-        int activas = contarOrdenesActivas(esExpress);
-        if (activas >= capacidad) {
-            mostrarError("Capacidad: ya hay " + activas + " órdenes activas de " + servicio
-                    + " (máximo " + capacidad + ", sin contar las Entregadas).");
-            return;
+        if (!editando) {
+            int capacidad = LavadoFull.CAPACIDAD_MAXIMA;
+            if (esExpress) {
+                capacidad = LavadoExpress.CAPACIDAD_MAXIMA;
+            }
+            int activas = contarOrdenesActivas(esExpress);
+            if (activas >= capacidad) {
+                mostrarError("Capacidad: ya hay " + activas + " órdenes activas de " + servicio
+                        + " (máximo " + capacidad + ", sin contar las Entregadas).");
+                return;
+            }
         }
 
         OrdenLavado nueva;
@@ -264,7 +285,12 @@ public class MainViewController {
                 nueva = new LavadoFull(codigo, patente, vehiculo, cliente, cantidadAsientos, sanitizado);
             }
 
-            ordenRepository.registrar(nueva);
+            if (editando) {
+                nueva.setEstado(ordenEnEdicion.getEstado());
+                ordenRepository.actualizar(ordenEnEdicion, nueva);
+            } else {
+                ordenRepository.registrar(nueva);
+            }
         } catch (IllegalArgumentException e) {
             mostrarError(e.getMessage());
             return;
@@ -275,6 +301,12 @@ public class MainViewController {
 
         tabla.refresh();
 
+        if (editando) {
+            mostrarExito(nueva.getCodigo() + " actualizada correctamente.");
+            limpiarFormulario();
+            return;
+        }
+
         String mensaje = nueva.getCodigo() + " (" + servicio + ") registrada correctamente. Precio: "
                 + formatoMoneda.format(calcularPrecioFinal(nueva))
                 + " - Tiempo estimado: " + nueva.calcularMinutosEstimados() + " min.";
@@ -283,6 +315,49 @@ public class MainViewController {
         }
         mostrarExito(mensaje);
         limpiarFormulario();
+    }
+
+    @FXML
+    public void editar() {
+        OrdenLavado seleccionada = tabla.getSelectionModel().getSelectedItem();
+        if (seleccionada == null) {
+            mostrarError("Debe seleccionar una orden de la tabla para editarla.");
+            return;
+        }
+
+        limpiarFormulario();
+        ordenEnEdicion = seleccionada;
+
+        cbServicio.setValue(nombreServicio(seleccionada));
+        cambiarServicio();
+        txtCodigo.setText(seleccionada.getCodigo());
+        txtPatente.setText(seleccionada.getPatente());
+        cbVehiculo.setValue(seleccionada.getTipoVehiculo());
+        txtRut.setText(seleccionada.getCliente().getRut());
+        txtNombre.setText(seleccionada.getCliente().getNombre());
+        txtTelefono.setText(seleccionada.getCliente().getTelefono());
+
+        if (seleccionada instanceof LavadoExpress) {
+            LavadoExpress express = (LavadoExpress) seleccionada;
+            cbCera.setValue(express.getTipoCera());
+            txtSuciedad.setText(String.valueOf(express.getNivelSuciedad()));
+        } else {
+            LavadoFull full = (LavadoFull) seleccionada;
+            txtAsientos.setText(String.valueOf(full.getCantidadAsientos()));
+            cbSanitizado.setValue(full.getSanitizado());
+        }
+
+        cbServicio.setDisable(true);
+        txtCodigo.setDisable(true);
+        btnRegistrar.setText("Guardar cambios");
+        btnCancelar.setDisable(false);
+        mostrarExito("Editando " + seleccionada.getCodigo() + ". Modifique los datos y pulse Guardar cambios.");
+    }
+
+    @FXML
+    public void cancelarEdicion() {
+        limpiarFormulario();
+        mostrarExito("Edición cancelada.");
     }
 
     @FXML
@@ -327,6 +402,10 @@ public class MainViewController {
         } catch (SQLException e) {
             mostrarError("Error al eliminar en la base de datos: " + e.getMessage());
             return;
+        }
+
+        if (seleccionada == ordenEnEdicion) {
+            limpiarFormulario();
         }
 
         tabla.refresh();
@@ -383,6 +462,12 @@ public class MainViewController {
         cbSanitizado.setValue(null);
         paneExpress.setDisable(true);
         paneFull.setDisable(true);
+
+        ordenEnEdicion = null;
+        cbServicio.setDisable(false);
+        txtCodigo.setDisable(false);
+        btnRegistrar.setText("Registrar");
+        btnCancelar.setDisable(true);
     }
 
     private void mostrarExito(String mensaje) {

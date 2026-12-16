@@ -71,7 +71,8 @@
             </content>
         </TitledPane>
 
-        <Button layoutX="238.0" layoutY="236.0" mnemonicParsing="false" onAction="#registrar" text="Registrar" />
+        <Button fx:id="btnCancelar" layoutX="130.0" layoutY="236.0" mnemonicParsing="false" onAction="#cancelarEdicion" text="Cancelar" />
+        <Button fx:id="btnRegistrar" layoutX="238.0" layoutY="236.0" mnemonicParsing="false" onAction="#registrar" text="Registrar" />
 
         <Label layoutX="25.0" layoutY="300.0" text="Buscar:" />
         <TextField fx:id="txtBuscar" layoutX="82.0" layoutY="296.0" onKeyReleased="#buscar" prefWidth="300.0" promptText="Código, RUT o nombre del cliente" />
@@ -92,8 +93,9 @@
             </columnResizePolicy>
         </TableView>
 
-        <Button layoutX="20.0" layoutY="618.0" mnemonicParsing="false" onAction="#avanzarEstado" text="Avanzar estado" />
-        <Button layoutX="148.0" layoutY="618.0" mnemonicParsing="false" onAction="#eliminar" text="Eliminar" />
+        <Button fx:id="btnAvanzar" layoutX="20.0" layoutY="618.0" mnemonicParsing="false" onAction="#avanzarEstado" text="Avanzar estado" />
+        <Button fx:id="btnEditar" layoutX="148.0" layoutY="618.0" mnemonicParsing="false" onAction="#editar" text="Editar" />
+        <Button fx:id="btnEliminar" layoutX="212.0" layoutY="618.0" mnemonicParsing="false" onAction="#eliminar" text="Eliminar" />
 
         <Label fx:id="lblMensaje" layoutX="20.0" layoutY="652.0" prefWidth="1060.0" wrapText="true" />
     </children>

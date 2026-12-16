@@ -84,6 +84,36 @@ public class OrdenLavadoDAO implements IOrdenLavadoDAO {
     }
 
     @Override
+    public boolean update(OrdenLavado orden) throws SQLException {
+        String query = "update orden_lavado set patente = ?, tipo_vehiculo = ?, tipo_cera = ?, nivel_suciedad = ?, "
+                + "cantidad_asientos = ?, sanitizado = ?, rut_cliente = ? where codigo = ?";
+
+        try (Conexion conexion = new Conexion();
+             PreparedStatement st = conexion.getConnection().prepareStatement(query)) {
+            st.setString(1, orden.getPatente());
+            st.setString(2, orden.getTipoVehiculo());
+
+            st.setNull(3, Types.VARCHAR);
+            st.setNull(4, Types.INTEGER);
+            st.setNull(5, Types.INTEGER);
+            st.setNull(6, Types.VARCHAR);
+            if (orden instanceof LavadoExpress) {
+                LavadoExpress express = (LavadoExpress) orden;
+                st.setString(3, express.getTipoCera());
+                st.setInt(4, express.getNivelSuciedad());
+            } else if (orden instanceof LavadoFull) {
+                LavadoFull full = (LavadoFull) orden;
+                st.setInt(5, full.getCantidadAsientos());
+                st.setString(6, full.getSanitizado());
+            }
+
+            st.setString(7, orden.getCliente().getRut());
+            st.setString(8, orden.getCodigo());
+            return st.executeUpdate() > 0;
+        }
+    }
+
+    @Override
     public boolean updateEstado(String codigo, String estado) throws SQLException {
         String query = "update orden_lavado set estado = ? where codigo = ?";
 

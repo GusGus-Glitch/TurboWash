@@ -36,4 +36,17 @@ public class ClienteDAO implements IClienteDAO {
             return st.executeUpdate() > 0;
         }
     }
+
+    @Override
+    public boolean update(Cliente cliente) throws SQLException {
+        String query = "update cliente set nombre = ?, telefono = ? where rut = ?";
+
+        try (Conexion conexion = new Conexion();
+             PreparedStatement st = conexion.getConnection().prepareStatement(query)) {
+            st.setString(1, cliente.getNombre());
+            st.setString(2, cliente.getTelefono());
+            st.setString(3, cliente.getRut());
+            return st.executeUpdate() > 0;
+        }
+    }
 }

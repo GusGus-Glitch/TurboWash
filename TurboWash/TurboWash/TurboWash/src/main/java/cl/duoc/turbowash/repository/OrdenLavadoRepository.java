@@ -45,6 +45,45 @@ public class OrdenLavadoRepository {
         ordenes.add(nueva);
     }
 
+    public void actualizar(OrdenLavado original, OrdenLavado nueva) throws SQLException {
+        int indice = ordenes.indexOf(original);
+        if (indice < 0) {
+            throw new SQLException("La orden " + original.getCodigo() + " ya no está en la lista.");
+        }
+
+        Cliente cliente = nueva.getCliente();
+        boolean mismoCliente = original.getCliente().getRut().equals(cliente.getRut());
+
+        if (mismoCliente) {
+            if (!clienteDAO.update(cliente)) {
+                throw new SQLException("No se actualizó ninguna fila: el cliente " + cliente.getRut() + " ya no existe.");
+            }
+        } else {
+            Cliente existente = clienteDAO.findByRut(cliente.getRut());
+            if (existente == null) {
+                if (!clienteDAO.add(cliente)) {
+                    throw new SQLException("No se pudo registrar el cliente.");
+                }
+            } else {
+                cliente = existente;
+                nueva.setCliente(existente);
+            }
+        }
+
+        if (!ordenDAO.update(nueva)) {
+            throw new SQLException("No se actualizó ninguna fila: la orden " + nueva.getCodigo() + " ya no existe.");
+        }
+
+        ordenes.set(indice, nueva);
+        if (mismoCliente) {
+            for (OrdenLavado o : ordenes) {
+                if (o.getCliente().getRut().equals(cliente.getRut())) {
+                    o.setCliente(cliente);
+                }
+            }
+        }
+    }
+
     public void actualizarEstado(OrdenLavado orden, String nuevoEstado) throws SQLException {
         if (!ordenDAO.updateEstado(orden.getCodigo(), nuevoEstado)) {
             throw new SQLException("No se actualizó ninguna fila: la orden " + orden.getCodigo() + " ya no existe.");
